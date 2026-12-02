@@ -507,7 +507,7 @@
             <div class="px-4 py-3 bg-[var(--content)] border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 class="text-xs font-bold uppercase tracking-wider">📅 Riwayat Alur Stok Berdasarkan Tanggal</h3>
-                <p class="text-[11px] text-[var(--muted-foreground)]">Mencatat stok masuk (+) &amp; koreksi/pengurangan (-) per tanggal, sinkron ke sheet STOCK kolom 1–31</p>
+                <p class="text-[11px] text-[var(--muted-foreground)]">Mencatat stok masuk (+), keluar (-), &amp; terjual POS per tanggal, sinkron otomatis dengan sheet <strong>ARUS STOCK</strong></p>
               </div>
               <div class="flex items-center gap-2">
                 <input id="stockLogDateFilter" type="date" onchange="renderStockLogsTable()"
@@ -671,11 +671,11 @@
             <div>
               <div class="flex items-center justify-between mb-1">
                 <label class="font-semibold text-[var(--muted-foreground)]">ID Spreadsheet</label>
-                <a href="https://docs.google.com/spreadsheets/d/1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg/edit" target="_blank" rel="noopener noreferrer" class="text-[11px] text-[var(--link)] hover:underline flex items-center gap-1 font-medium">
+                <a href="https://docs.google.com/spreadsheets/d/1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4/edit" target="_blank" rel="noopener noreferrer" class="text-[11px] text-[var(--link)] hover:underline flex items-center gap-1 font-medium">
                   <span>Buka Google Sheets</span> ↗
                 </a>
               </div>
-              <input id="cfgSpreadsheetId" type="text" readonly value="1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] font-mono text-[11px]" />
+              <input id="cfgSpreadsheetId" type="text" readonly value="1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] font-mono text-[11px]" />
             </div>
 
             <div>
@@ -695,7 +695,7 @@
  * ==============================================================================
  * GOOGLE APPS SCRIPT - KASIFY POS (V5 - DUAL PAYMENT, ONLINE DELIVERY & STOCK DATE LOG)
  * ==============================================================================
- * Spreadsheet ID Target: 1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg
+ * Spreadsheet ID Target: 1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4
  */
 
 function onOpen() {
@@ -772,14 +772,18 @@ function setupDatabase() {
   formatHeader(stockSheet.getRange('A2:AK2'), '#1E293B');
   stockSheet.getRange('F1:AK1').merge().setBackground('#334155').setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center');
 
-  // 4. SHEET ALUR STOK HARIAN
-  let stockLogSheet = ss.getSheetByName('ALUR STOK');
-  if (!stockLogSheet) stockLogSheet = ss.insertSheet('ALUR STOK');
-  if (stockLogSheet.getLastRow() === 0) {
-    stockLogSheet.getRange(1, 1, 1, 8).setValues([
-      ['ID LOG', 'TANGGAL STOK', 'SKU', 'NAMA BARANG', 'TIPE ALUR', 'JUMLAH', 'KETERANGAN', 'PETUGAS']
+  // 4. SHEET ARUS STOCK (MASUK, KELUAR, & SISA)
+  let arusSheet = ss.getSheetByName('ARUS STOCK');
+  if (!arusSheet) arusSheet = ss.insertSheet('ARUS STOCK');
+  if (arusSheet.getLastRow() === 0) {
+    arusSheet.getRange(1, 1, 1, 10).setValues([
+      ['ID LOG', 'TANGGAL', 'SKU', 'NAMA BARANG', 'TIPE ARUS', 'MASUK', 'KELUAR', 'SISA STOK', 'KETERANGAN', 'PETUGAS']
     ]);
-    formatHeader(stockLogSheet.getRange('A1:H1'), '#059669');
+    formatHeader(arusSheet.getRange('A1:J1'), '#059669');
+    arusSheet.getRange(1, 12, 1, 6).setValues([
+      ['NAMA BARANG', 'KATEGORI', 'TOTAL MASUK', 'KELUAR MANUAL', 'TERJUAL (POS)', 'SISA STOK']
+    ]);
+    formatHeader(arusSheet.getRange('L1:Q1'), '#0F172A');
   }
 
   // 5. SHEET PENJUALAN
@@ -860,7 +864,7 @@ function formatHeader(range, bgColor) {
 
 function checkDatabaseStatus() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const required = ['INFO TOKO', 'PRODUK', 'STOCK', 'ALUR STOK', 'PENJUALAN', 'DETAIL PENJUALAN', 'KAS LACI', 'SHIFT CLOSING', 'VOID LOG', '1'];
+  const required = ['INFO TOKO', 'PRODUK', 'STOCK', 'ARUS STOCK', 'PENJUALAN', 'DETAIL PENJUALAN', 'KAS LACI', 'SHIFT CLOSING', 'VOID LOG', '1'];
   const missing = required.filter(name => !ss.getSheetByName(name));
   const ui = SpreadsheetApp.getUi();
   if (missing.length === 0) {
@@ -904,6 +908,53 @@ function doGet(e) {
       }
     }
 
+    // Baca Ringkasan Sisa & Log dari sheet ARUS STOCK (prioritas utama jika tersedia)
+    const arusSheet = ss.getSheetByName('ARUS STOCK');
+    const stockLogs = [];
+    if (arusSheet && arusSheet.getLastRow() > 0) {
+      const arusData = arusSheet.getDataRange().getValues();
+      // Ringkasan di kolom L..Q (index 11..16)
+      for (let i = 1; i < arusData.length; i++) {
+        const sumName = String(arusData[i][11] || '').trim();
+        const sumMasuk = Number(arusData[i][13]) || 0;
+        const sumKeluar = Number(arusData[i][14]) || 0;
+        const sumPos = Number(arusData[i][15]) || 0;
+        const sumSisa = arusData[i][16];
+        if (sumName && (sumMasuk !== 0 || sumKeluar !== 0 || sumPos !== 0)) {
+          stockMap[sumName] = typeof sumSisa === 'number' ? sumSisa : (parseInt(sumSisa) || 0);
+        }
+      }
+
+      // Log arus masuk/keluar di kolom A..J (index 0..9)
+      for (let i = arusData.length - 1; i >= 1; i--) {
+        const idLog = String(arusData[i][0] || '').trim();
+        if (!idLog) continue;
+        const rawDate = arusData[i][1];
+        let dateStr = '';
+        if (rawDate instanceof Date) {
+          const pad = n => String(n).padStart(2, '0');
+          dateStr = `${rawDate.getFullYear()}-${pad(rawDate.getMonth() + 1)}-${pad(rawDate.getDate())}`;
+        } else {
+          dateStr = String(rawDate || '').trim();
+        }
+        const tipeText = String(arusData[i][4] || '').toUpperCase();
+        const masuk = Number(arusData[i][5]) || 0;
+        const keluar = Number(arusData[i][6]) || 0;
+        const typeCode = tipeText.indexOf('TERJUAL') !== -1 ? 'SALE' : (masuk > 0 ? 'IN' : 'OUT');
+        stockLogs.push({
+          id: idLog,
+          date: dateStr,
+          sku: String(arusData[i][2] || '').trim(),
+          nama: String(arusData[i][3] || '').trim(),
+          type: typeCode,
+          qty: masuk > 0 ? masuk : keluar,
+          sisa: Number(arusData[i][7]) || 0,
+          note: String(arusData[i][8] || '').trim(),
+          cashier: String(arusData[i][9] || '').trim()
+        });
+      }
+    }
+
     const produkSheet = ss.getSheetByName('PRODUK');
     const products = [];
     if (produkSheet) {
@@ -944,6 +995,7 @@ function doGet(e) {
       success: true,
       storeInfo: storeInfo,
       products: products,
+      stockLogs: stockLogs,
       nextIdPenjual: lastId + 1,
       serverTime: new Date().toISOString()
     })).setMimeType(ContentService.MimeType.JSON);
@@ -1044,77 +1096,47 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // ACTION 1E: ALUR STOK BERDASARKAN TANGGAL (ADD / SUBTRACT / DELETE LOG)
+    // ACTION 1E: ARUS STOCK MASUK & KELUAR BERDASARKAN TANGGAL
     if (payload.action === 'STOCK_MOVEMENT' && payload.log) {
       const lg = payload.log;
-      let logSheet = ss.getSheetByName('ALUR STOK');
-      if (!logSheet) {
-        logSheet = ss.insertSheet('ALUR STOK');
-        logSheet.getRange(1, 1, 1, 8).setValues([
-          ['ID LOG', 'TANGGAL STOK', 'SKU', 'NAMA BARANG', 'TIPE ALUR', 'JUMLAH', 'KETERANGAN', 'PETUGAS']
-        ]);
-        formatHeader(logSheet.getRange('A1:H1'), '#059669');
-      }
-      const signedQty = lg.type === 'IN' ? Math.abs(Number(lg.qty) || 0) : -Math.abs(Number(lg.qty) || 0);
-      logSheet.appendRow([
+      const arusSheet = getOrCreateArusStockSheet(ss);
+      const nextRow = getArusNextRow(arusSheet);
+      const qtyAbs = Math.abs(Number(lg.qty) || 0);
+      const isIn = lg.type === 'IN';
+      const sisaFormula = `=SUMIF($D$2:D${nextRow}; D${nextRow}; $F$2:F${nextRow})-SUMIF($D$2:D${nextRow}; D${nextRow}; $G$2:G${nextRow})`;
+
+      arusSheet.getRange(nextRow, 1, 1, 10).setValues([[
         lg.id,
         lg.date,
         lg.sku,
         lg.nama,
-        lg.type === 'IN' ? 'STOK MASUK (+)' : 'STOK KELUAR / KOREKSI (-)',
-        signedQty,
+        isIn ? 'STOK MASUK (+)' : 'STOK KELUAR (-)',
+        isIn ? qtyAbs : 0,
+        isIn ? 0 : qtyAbs,
+        sisaFormula,
         lg.note || '',
         lg.cashier || ''
-      ]);
-
-      // Update kolom tanggal (1..31) di sheet STOCK
-      const dayNum = parseInt(String(lg.date).split('-')[2], 10);
-      const stockSheet = ss.getSheetByName('STOCK');
-      if (stockSheet && dayNum >= 1 && dayNum <= 31) {
-        const sData = stockSheet.getDataRange().getValues();
-        const colIndex = 6 + dayNum; // G = 7 untuk tanggal 1
-        for (let r = 2; r < sData.length; r++) {
-          if (String(sData[r][0] || '').trim().toLowerCase() === String(lg.nama).trim().toLowerCase()) {
-            const curVal = Number(sData[r][colIndex - 1]) || 0;
-            stockSheet.getRange(r + 1, colIndex).setValue(curVal + signedQty);
-            break;
-          }
-        }
-      }
+      ]]);
 
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
-        message: 'Alur stok tanggal tercatat'
+        message: 'Arus stock tanggal tercatat'
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
     if (payload.action === 'DELETE_STOCK_LOG' && payload.log) {
       const lg = payload.log;
-      const logSheet = ss.getSheetByName('ALUR STOK');
-      if (logSheet && logSheet.getLastRow() > 1) {
-        const rows = logSheet.getDataRange().getValues();
-        for (let r = rows.length - 1; r >= 1; r--) {
-          if (String(rows[r][0]) === String(lg.id)) {
-            logSheet.deleteRow(r + 1);
+      const arusSheet = ss.getSheetByName('ARUS STOCK');
+      if (arusSheet && arusSheet.getLastRow() > 1) {
+        const colA = arusSheet.getRange('A:A').getValues();
+        for (let r = colA.length - 1; r >= 1; r--) {
+          if (String(colA[r][0]) === String(lg.id)) {
+            arusSheet.getRange(r + 1, 1, 1, 10).deleteCells(SpreadsheetApp.Dimension.ROWS);
           }
         }
       }
 
-      const dayNum = parseInt(String(lg.date).split('-')[2], 10);
       const signedQty = lg.type === 'IN' ? Math.abs(Number(lg.qty) || 0) : -Math.abs(Number(lg.qty) || 0);
-      const stockSheet = ss.getSheetByName('STOCK');
-      if (stockSheet && dayNum >= 1 && dayNum <= 31) {
-        const sData = stockSheet.getDataRange().getValues();
-        const colIndex = 6 + dayNum;
-        for (let r = 2; r < sData.length; r++) {
-          if (String(sData[r][0] || '').trim().toLowerCase() === String(lg.nama).trim().toLowerCase()) {
-            const curVal = Number(sData[r][colIndex - 1]) || 0;
-            stockSheet.getRange(r + 1, colIndex).setValue(curVal - signedQty);
-            break;
-          }
-        }
-      }
-
       appendAuditLog(ss, payload.time || '', 'HAPUS LOG STOK', `${lg.nama} (${lg.date})`, signedQty, payload.reason || 'Hapus log stok', payload.cashier || '');
 
       return ContentService.createTextOutput(JSON.stringify({
@@ -1160,6 +1182,18 @@ function doPost(e) {
             if (String(dayData[r][0]) === targetId) {
               daySheet.deleteRow(r + 1);
             }
+          }
+        }
+      }
+
+      // Hapus log TERJUAL (POS) di sheet ARUS STOCK agar sisa stok kembali
+      const arusSheet = ss.getSheetByName('ARUS STOCK');
+      if (arusSheet && arusSheet.getLastRow() > 1) {
+        const colA = arusSheet.getRange('A:A').getValues();
+        const prefix = `POS-${targetId}-`;
+        for (let r = colA.length - 1; r >= 1; r--) {
+          if (String(colA[r][0] || '').indexOf(prefix) === 0) {
+            arusSheet.getRange(r + 1, 1, 1, 10).deleteCells(SpreadsheetApp.Dimension.ROWS);
           }
         }
       }
@@ -1377,6 +1411,31 @@ function doPost(e) {
       dailySheet.getRange(nextDailyRow, 1, dailyRows.length, 5).setValues(dailyRows);
     }
 
+    // Catat stok keluar otomatis ke sheet ARUS STOCK
+    const arusSheet = getOrCreateArusStockSheet(ss);
+    const startArusRow = getArusNextRow(arusSheet);
+    const dateISO = `${year}-${pad(month)}-${pad(day)}`;
+    const arusRows = items.map((item, idx) => {
+      const curRow = startArusRow + idx;
+      const qty = parseInt(item.qty) || 1;
+      const sisaFormula = `=SUMIF($D$2:D${curRow}; D${curRow}; $F$2:F${curRow})-SUMIF($D$2:D${curRow}; D${curRow}; $G$2:G${curRow})`;
+      return [
+        `POS-${finalIdPenjual}-${idx + 1}`,
+        dateISO,
+        item.sku || item.nama,
+        item.nama,
+        'TERJUAL (POS)',
+        0,
+        qty,
+        sisaFormula,
+        `Penjualan Struk #${finalIdPenjual}`,
+        String(transaction.cashier || '')
+      ];
+    });
+    if (arusRows.length > 0) {
+      arusSheet.getRange(startArusRow, 1, arusRows.length, 10).setValues(arusRows);
+    }
+
     return ContentService.createTextOutput(JSON.stringify({
       success: true,
       idPenjual: finalIdPenjual,
@@ -1416,6 +1475,32 @@ function appendAuditLog(ss, timeStr, actionType, refId, amount, reason, cashier,
   ]);
 }
 
+function getOrCreateArusStockSheet(ss) {
+  let arusSheet = ss.getSheetByName('ARUS STOCK');
+  if (!arusSheet) {
+    arusSheet = ss.insertSheet('ARUS STOCK');
+    arusSheet.getRange(1, 1, 1, 10).setValues([
+      ['ID LOG', 'TANGGAL', 'SKU', 'NAMA BARANG', 'TIPE ARUS', 'MASUK', 'KELUAR', 'SISA STOK', 'KETERANGAN', 'PETUGAS']
+    ]);
+    formatHeader(arusSheet.getRange('A1:J1'), '#059669');
+    arusSheet.getRange(1, 12, 1, 6).setValues([
+      ['NAMA BARANG', 'KATEGORI', 'TOTAL MASUK', 'KELUAR MANUAL', 'TERJUAL (POS)', 'SISA STOK']
+    ]);
+    formatHeader(arusSheet.getRange('L1:Q1'), '#0F172A');
+  }
+  return arusSheet;
+}
+
+function getArusNextRow(arusSheet) {
+  const colA = arusSheet.getRange('A:A').getValues();
+  for (let i = colA.length - 1; i >= 0; i--) {
+    if (String(colA[i][0] || '').trim() !== '') {
+      return i + 2;
+    }
+  }
+  return 2;
+}
+
 function generateShortHex() {
   const chars = '0123456789abcdef';
   let res = '';
@@ -1432,7 +1517,7 @@ function generateShortHex() {
                 <button onclick="copyAppsScriptCode()" class="px-3 py-1.5 text-[10px] font-semibold rounded-lg bg-[var(--primary)] text-white cursor-pointer hover:opacity-90 active:scale-95 shadow-xs">📋 Salin Kode Script Lengkap</button>
               </div>
               <div class="text-[11px] text-[var(--muted-foreground)] leading-relaxed space-y-1.5">
-                <p><strong>Langkah 1:</strong> Buka spreadsheet database kasir Anda (<a href="https://docs.google.com/spreadsheets/d/1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg/edit" target="_blank" class="text-[var(--link)] underline">Buka Spreadsheet</a>).</p>
+                <p><strong>Langkah 1:</strong> Buka spreadsheet database kasir Anda (<a href="https://docs.google.com/spreadsheets/d/1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4/edit" target="_blank" class="text-[var(--link)] underline">Buka Spreadsheet</a>).</p>
                 <p><strong>Langkah 2:</strong> Klik menu <strong>Ekstensi &gt; Apps Script</strong>, paste kode baru V5 di atas, lalu simpan (Ctrl+S).</p>
                 <p><strong>Langkah 3:</strong> Klik <strong>Deploy &gt; Manage deployments &gt; Edit (ikon pensil) &gt; New version &gt; Deploy</strong>.</p>
               </div>
@@ -2326,7 +2411,7 @@ function generateShortHex() {
 // ═══════════════════════════════════════════════════════
 // DEFAULT DATABASE & SPREADSHEET CONFIG
 // ═══════════════════════════════════════════════════════
-const SPREADSHEET_ID = '1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg';
+const SPREADSHEET_ID = '1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4';
 const DEFAULT_ADMIN_PIN = '1234';
 
 const DEFAULT_STORE_INFO = {
@@ -3153,26 +3238,34 @@ function renderStockLogsTable() {
     return;
   }
 
-  tbody.innerHTML = filtered.map(l => `
-    <tr class="hover:bg-[var(--content)]">
-      <td class="p-3 font-mono font-bold">${escapeHtml(l.date)}</td>
-      <td class="p-3 font-bold">${escapeHtml(l.nama)}</td>
-      <td class="p-3 text-center">
-        <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${l.type === 'IN' ? 'bg-emerald-500/15 text-emerald-600' : 'bg-rose-500/15 text-rose-600'}">
-          ${l.type === 'IN' ? 'STOK MASUK' : 'STOK KELUAR'}
-        </span>
-      </td>
-      <td class="p-3 text-center font-black ${l.type === 'IN' ? 'text-emerald-600' : 'text-[var(--error)]'}">
-        ${l.type === 'IN' ? '+' : '-'}${l.qty}
-      </td>
-      <td class="p-3 text-[var(--muted-foreground)]">${escapeHtml(l.note)}</td>
-      <td class="p-3 text-center">
-        <button onclick="requestDeleteStockLog('${escapeJs(l.id)}')" class="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 hover:bg-rose-600 hover:text-white text-[10px] font-bold cursor-pointer">
-          🔒 Hapus
-        </button>
-      </td>
-    </tr>
-  `).join('');
+  tbody.innerHTML = filtered.map(l => {
+    const isIn = l.type === 'IN';
+    const isSale = l.type === 'SALE';
+    const badgeClass = isIn
+      ? 'bg-emerald-500/15 text-emerald-600'
+      : (isSale ? 'bg-blue-500/15 text-blue-600' : 'bg-rose-500/15 text-rose-600');
+    const badgeText = isIn ? 'STOK MASUK' : (isSale ? 'TERJUAL (POS)' : 'STOK KELUAR');
+    const qtyClass = isIn ? 'text-emerald-600' : 'text-[var(--error)]';
+    const actionHtml = isSale
+      ? `<span class="text-[10px] text-[var(--muted-foreground)] font-semibold">Via POS</span>`
+      : `<button onclick="requestDeleteStockLog('${escapeJs(l.id)}')" class="px-2.5 py-1 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 hover:bg-rose-600 hover:text-white text-[10px] font-bold cursor-pointer">🔒 Hapus</button>`;
+    return `
+      <tr class="hover:bg-[var(--content)]">
+        <td class="p-3 font-mono font-bold">${escapeHtml(l.date)}</td>
+        <td class="p-3 font-bold">${escapeHtml(l.nama)}</td>
+        <td class="p-3 text-center">
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${badgeClass}">
+            ${badgeText}
+          </span>
+        </td>
+        <td class="p-3 text-center font-black ${qtyClass}">
+          ${isIn ? '+' : '-'}${l.qty}
+        </td>
+        <td class="p-3 text-[var(--muted-foreground)]">${escapeHtml(l.note)}${typeof l.sisa === 'number' ? ` <span class="ml-1 text-[10px] font-bold text-[var(--foreground)]">(Sisa: ${l.sisa})</span>` : ''}</td>
+        <td class="p-3 text-center">${actionHtml}</td>
+      </tr>
+    `;
+  }).join('');
 }
 
 // ═══════════════════════════════════════════════════════
@@ -4673,6 +4766,12 @@ async function syncFromGoogleSheets(manualTrigger = false) {
         renderCategoryManagement();
         renderProductGrid();
         renderStockTable();
+      }
+
+      if (Array.isArray(data.stockLogs)) {
+        stockLogs = data.stockLogs;
+        saveStockLogs();
+        renderStockLogsTable();
       }
 
       updateSyncStatus('online', 'Sheets Terhubung');
@@ -6216,6 +6315,32 @@ function formatRpPlain(num) {
 function formatRpShort(num) {
   if (num >= 1000) return (num / 1000) + 'k';
   return String(num);
+}
+
+function getOrCreateArusStockSheet(ss) {
+  let arusSheet = ss.getSheetByName('ARUS STOCK');
+  if (!arusSheet) {
+    arusSheet = ss.insertSheet('ARUS STOCK');
+    arusSheet.getRange(1, 1, 1, 10).setValues([
+      ['ID LOG', 'TANGGAL', 'SKU', 'NAMA BARANG', 'TIPE ARUS', 'MASUK', 'KELUAR', 'SISA STOK', 'KETERANGAN', 'PETUGAS']
+    ]);
+    formatHeader(arusSheet.getRange('A1:J1'), '#059669');
+    arusSheet.getRange(1, 12, 1, 6).setValues([
+      ['NAMA BARANG', 'KATEGORI', 'TOTAL MASUK', 'KELUAR MANUAL', 'TERJUAL (POS)', 'SISA STOK']
+    ]);
+    formatHeader(arusSheet.getRange('L1:Q1'), '#0F172A');
+  }
+  return arusSheet;
+}
+
+function getArusNextRow(arusSheet) {
+  const colA = arusSheet.getRange('A:A').getValues();
+  for (let i = colA.length - 1; i >= 0; i--) {
+    if (String(colA[i][0] || '').trim() !== '') {
+      return i + 2;
+    }
+  }
+  return 2;
 }
 
 function generateShortHex() {
