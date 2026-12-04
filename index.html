@@ -390,6 +390,12 @@
           <div class="flex flex-wrap items-center gap-2">
             <input id="historySearchInput" type="text" placeholder="Cari ID, Meja, Metode, Status..." oninput="renderHistoryList()"
               class="px-3 py-1.5 text-xs rounded-xl border border-[var(--border)] bg-[var(--content)]" />
+            <div class="flex items-center gap-1">
+              <input id="historyDateFilter" type="date" onchange="renderHistoryList()"
+                class="px-2.5 py-1.5 text-xs rounded-xl border border-[var(--border)] bg-[var(--content)]" title="Filter riwayat berdasarkan tanggal" />
+              <button type="button" onclick="setHistoryDateToday()" class="px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-[var(--border)] hover:bg-[var(--content)] cursor-pointer">Hari Ini</button>
+              <button type="button" onclick="clearHistoryDateFilter()" class="px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-[var(--border)] hover:bg-[var(--content)] cursor-pointer">Semua Tgl</button>
+            </div>
             <button onclick="openCashDrawerModal()" class="px-3 py-1.5 text-xs font-bold rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 cursor-pointer">
               💸 Pay In / Out
             </button>
@@ -671,11 +677,11 @@
             <div>
               <div class="flex items-center justify-between mb-1">
                 <label class="font-semibold text-[var(--muted-foreground)]">ID Spreadsheet</label>
-                <a href="https://docs.google.com/spreadsheets/d/1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg/edit" target="_blank" rel="noopener noreferrer" class="text-[11px] text-[var(--link)] hover:underline flex items-center gap-1 font-medium">
+                <a href="https://docs.google.com/spreadsheets/d/1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4/edit" target="_blank" rel="noopener noreferrer" class="text-[11px] text-[var(--link)] hover:underline flex items-center gap-1 font-medium">
                   <span>Buka Google Sheets</span> ↗
                 </a>
               </div>
-              <input id="cfgSpreadsheetId" type="text" readonly value="1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] font-mono text-[11px]" />
+              <input id="cfgSpreadsheetId" type="text" readonly value="1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4" class="w-full px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--content)] font-mono text-[11px]" />
             </div>
 
             <div>
@@ -695,7 +701,7 @@
  * ==============================================================================
  * GOOGLE APPS SCRIPT - KASIFY POS (V5 - DUAL PAYMENT, ONLINE DELIVERY & STOCK DATE LOG)
  * ==============================================================================
- * Spreadsheet ID Target: 1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg
+ * Spreadsheet ID Target: 1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4
  */
 
 function onOpen() {
@@ -1517,7 +1523,7 @@ function generateShortHex() {
                 <button onclick="copyAppsScriptCode()" class="px-3 py-1.5 text-[10px] font-semibold rounded-lg bg-[var(--primary)] text-white cursor-pointer hover:opacity-90 active:scale-95 shadow-xs">📋 Salin Kode Script Lengkap</button>
               </div>
               <div class="text-[11px] text-[var(--muted-foreground)] leading-relaxed space-y-1.5">
-                <p><strong>Langkah 1:</strong> Buka spreadsheet database kasir Anda (<a href="https://docs.google.com/spreadsheets/d/1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg/edit" target="_blank" class="text-[var(--link)] underline">Buka Spreadsheet</a>).</p>
+                <p><strong>Langkah 1:</strong> Buka spreadsheet database kasir Anda (<a href="https://docs.google.com/spreadsheets/d/1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4/edit" target="_blank" class="text-[var(--link)] underline">Buka Spreadsheet</a>).</p>
                 <p><strong>Langkah 2:</strong> Klik menu <strong>Ekstensi &gt; Apps Script</strong>, paste kode baru V5 di atas, lalu simpan (Ctrl+S).</p>
                 <p><strong>Langkah 3:</strong> Klik <strong>Deploy &gt; Manage deployments &gt; Edit (ikon pensil) &gt; New version &gt; Deploy</strong>.</p>
               </div>
@@ -2411,7 +2417,7 @@ function generateShortHex() {
 // ═══════════════════════════════════════════════════════
 // DEFAULT DATABASE & SPREADSHEET CONFIG
 // ═══════════════════════════════════════════════════════
-const SPREADSHEET_ID = '1eyDb3Q4L6wmgnyidp6Y-HxAsdArcx85BZ4Ncjv3r0Fg';
+const SPREADSHEET_ID = '1sAFSiXcWta0ZXM5JgeZlYPPRMzk_TZyNpXQ6Gepv4T4';
 const DEFAULT_ADMIN_PIN = '1234';
 
 const DEFAULT_STORE_INFO = {
@@ -2670,6 +2676,8 @@ function init() {
   renderCategoryManagement();
   renderProductGrid();
   renderCart();
+  const histDateEl = document.getElementById('historyDateFilter');
+  if (histDateEl && !histDateEl.value) histDateEl.value = getTodayDateISO();
   renderHistoryList();
   renderStockTable();
   renderStockLogsTable();
@@ -5952,78 +5960,41 @@ function copyTextAndToast(text, msg) {
 // ═══════════════════════════════════════════════════════
 // VIEW 2: TRANSACTION HISTORY & CLOSING LOGS
 // ═══════════════════════════════════════════════════════
-function renderHistoryList() {
-  const container = document.getElementById('historyTableContainer');
-  const empty = document.getElementById('emptyHistory');
-  const query = document.getElementById('historySearchInput').value.trim().toLowerCase();
-
-  const shiftSec = document.getElementById('shiftHistorySection');
-  const shiftList = document.getElementById('shiftHistoryList');
-  if (shiftHistory.length > 0) {
-    shiftSec.classList.remove('hidden');
-    shiftList.innerHTML = shiftHistory.slice(0, 5).map(s => `
-      <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-        <div>
-          <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-bold">${escapeHtml(s.idShift)}</span>
-            <span class="font-bold">Kasir: ${escapeHtml(s.cashier)}</span>
-            <span class="text-[11px] text-[var(--muted-foreground)]">${s.closedAt}</span>
-          </div>
-          <p class="text-[11px] text-[var(--muted-foreground)] mt-1">
-            Omzet: <strong class="text-[var(--foreground)]">${formatRp(s.totalSales)}</strong> (Cash: ${formatRp(s.cashSales)} • QRIS: ${formatRp(s.qrisSales)} • Online: ${formatRp(s.onlineSales || 0)}) • Selisih: <strong class="${s.variance === 0 ? 'text-emerald-600' : 'text-[var(--error)]'}">${formatRp(s.variance)}</strong>
-          </p>
-        </div>
-        <button onclick="reprintSettlement('${escapeJs(s.idShift)}')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--content)] font-semibold text-[11px] cursor-pointer self-start sm:self-auto">
-          🖨️ Print Settlement
-        </button>
-      </div>
-    `).join('');
-  } else {
-    shiftSec.classList.add('hidden');
+function extractTxDateISO(tanggalStr) {
+  const raw = String(tanggalStr || '').trim();
+  const ddmmyyyy = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (ddmmyyyy) {
+    return `${ddmmyyyy[3]}-${ddmmyyyy[2]}-${ddmmyyyy[1]}`;
   }
-
-  const validTxs = transactions.filter(t => !t.isVoid);
-  const voidTxs = transactions.filter(t => t.isVoid);
-
-  const totalOmzet = validTxs.reduce((s, t) => s + t.totalBelanja, 0);
-  const cashCount = validTxs.filter(t => t.metodePembayaran === 'CASH').length;
-  const qrisCount = validTxs.filter(t => t.metodePembayaran === 'QRIS').length;
-  const splitCount = validTxs.filter(t => t.metodePembayaran === 'SPLIT').length;
-
-  const gojekCount = validTxs.filter(t => t.metodePembayaran === 'GOJEK').length;
-  const grabCount = validTxs.filter(t => t.metodePembayaran === 'GRAB').length;
-  const shopeeCount = validTxs.filter(t => t.metodePembayaran === 'SHOPEEFOOD').length;
-
-  document.getElementById('statTotalOmzet').textContent = formatRp(totalOmzet);
-  document.getElementById('statTotalTransaksi').textContent = `${validTxs.length} / ${voidTxs.length}`;
-  document.getElementById('statCashVsQris').textContent = `${cashCount} / ${qrisCount} / ${splitCount}`;
-  document.getElementById('statOnlineDelivery').textContent = `Gojek: ${gojekCount} • Grab: ${grabCount} • Shopee: ${shopeeCount}`;
-
-  const badge = document.getElementById('todayCountBadge');
-  badge.textContent = validTxs.length;
-  badge.classList.toggle('hidden', validTxs.length === 0);
-
-  const filtered = transactions.filter(t => {
-    const statusText = t.isVoid ? 'void batal' : 'sah valid';
-    return !query ||
-      String(t.idPenjual).includes(query) ||
-      t.metodePembayaran.toLowerCase().includes(query) ||
-      statusText.includes(query) ||
-      (t.note && t.note.toLowerCase().includes(query)) ||
-      t.items.some(i => i.nama.toLowerCase().includes(query));
-  });
-
-  if (filtered.length === 0) {
-    container.innerHTML = '';
-    empty.classList.remove('hidden');
-    empty.style.display = 'flex';
-    return;
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    return `${iso[1]}-${iso[2]}-${iso[3]}`;
   }
+  return 'unknown';
+}
 
-  empty.classList.add('hidden');
-  empty.style.display = 'none';
+function formatHistoryDateHeader(dateISO) {
+  if (!dateISO || dateISO === 'unknown') return 'Tanggal Tidak Diketahui';
+  const parts = dateISO.split('-').map(Number);
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (isNaN(d.getTime())) return dateISO;
+  return d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
 
-  container.innerHTML = filtered.map(tx => `
+function setHistoryDateToday() {
+  const el = document.getElementById('historyDateFilter');
+  if (el) el.value = getTodayDateISO();
+  renderHistoryList();
+}
+
+function clearHistoryDateFilter() {
+  const el = document.getElementById('historyDateFilter');
+  if (el) el.value = '';
+  renderHistoryList();
+}
+
+function renderHistoryTxCard(tx) {
+  return `
     <div class="p-3.5 rounded-2xl border ${tx.isVoid ? 'border-rose-500/40 bg-rose-500/5 opacity-80' : 'border-[var(--border)] bg-[var(--card)]'} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="space-y-1">
         <div class="flex items-center gap-2 flex-wrap">
@@ -6064,7 +6035,126 @@ function renderHistoryList() {
         ` : ''}
       </div>
     </div>
-  `).join('');
+  `;
+}
+
+function renderHistoryList() {
+  const container = document.getElementById('historyTableContainer');
+  const empty = document.getElementById('emptyHistory');
+  const query = document.getElementById('historySearchInput').value.trim().toLowerCase();
+  const dateFilter = document.getElementById('historyDateFilter')?.value || '';
+
+  const shiftSec = document.getElementById('shiftHistorySection');
+  const shiftList = document.getElementById('shiftHistoryList');
+  if (shiftHistory.length > 0) {
+    shiftSec.classList.remove('hidden');
+    shiftList.innerHTML = shiftHistory.slice(0, 5).map(s => `
+      <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-slate-800 text-white text-[10px] font-bold">${escapeHtml(s.idShift)}</span>
+            <span class="font-bold">Kasir: ${escapeHtml(s.cashier)}</span>
+            <span class="text-[11px] text-[var(--muted-foreground)]">${s.closedAt}</span>
+          </div>
+          <p class="text-[11px] text-[var(--muted-foreground)] mt-1">
+            Omzet: <strong class="text-[var(--foreground)]">${formatRp(s.totalSales)}</strong> (Cash: ${formatRp(s.cashSales)} • QRIS: ${formatRp(s.qrisSales)} • Online: ${formatRp(s.onlineSales || 0)}) • Selisih: <strong class="${s.variance === 0 ? 'text-emerald-600' : 'text-[var(--error)]'}">${formatRp(s.variance)}</strong>
+          </p>
+        </div>
+        <button onclick="reprintSettlement('${escapeJs(s.idShift)}')" class="px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--content)] font-semibold text-[11px] cursor-pointer self-start sm:self-auto">
+          🖨️ Print Settlement
+        </button>
+      </div>
+    `).join('');
+  } else {
+    shiftSec.classList.add('hidden');
+  }
+
+  const dateScopedTxs = dateFilter
+    ? transactions.filter(t => extractTxDateISO(t.tanggal) === dateFilter)
+    : transactions;
+
+  const validTxs = dateScopedTxs.filter(t => !t.isVoid);
+  const voidTxs = dateScopedTxs.filter(t => t.isVoid);
+
+  const totalOmzet = validTxs.reduce((s, t) => s + t.totalBelanja, 0);
+  const cashCount = validTxs.filter(t => t.metodePembayaran === 'CASH').length;
+  const qrisCount = validTxs.filter(t => t.metodePembayaran === 'QRIS').length;
+  const splitCount = validTxs.filter(t => t.metodePembayaran === 'SPLIT').length;
+
+  const gojekCount = validTxs.filter(t => t.metodePembayaran === 'GOJEK').length;
+  const grabCount = validTxs.filter(t => t.metodePembayaran === 'GRAB').length;
+  const shopeeCount = validTxs.filter(t => t.metodePembayaran === 'SHOPEEFOOD').length;
+
+  document.getElementById('statTotalOmzet').textContent = formatRp(totalOmzet);
+  document.getElementById('statTotalTransaksi').textContent = `${validTxs.length} / ${voidTxs.length}`;
+  document.getElementById('statCashVsQris').textContent = `${cashCount} / ${qrisCount} / ${splitCount}`;
+  document.getElementById('statOnlineDelivery').textContent = `Gojek: ${gojekCount} • Grab: ${grabCount} • Shopee: ${shopeeCount}`;
+
+  const todayISO = getTodayDateISO();
+  const todayValidCount = transactions.filter(t => !t.isVoid && extractTxDateISO(t.tanggal) === todayISO).length;
+  const badge = document.getElementById('todayCountBadge');
+  badge.textContent = todayValidCount;
+  badge.classList.toggle('hidden', todayValidCount === 0);
+
+  const filtered = dateScopedTxs.filter(t => {
+    const statusText = t.isVoid ? 'void batal' : 'sah valid';
+    return !query ||
+      String(t.idPenjual).includes(query) ||
+      t.metodePembayaran.toLowerCase().includes(query) ||
+      statusText.includes(query) ||
+      (t.note && t.note.toLowerCase().includes(query)) ||
+      t.items.some(i => i.nama.toLowerCase().includes(query));
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = '';
+    empty.classList.remove('hidden');
+    empty.style.display = 'flex';
+    return;
+  }
+
+  empty.classList.add('hidden');
+  empty.style.display = 'none';
+
+  // Kelompokkan transaksi berdasarkan tanggal (urut terbaru di atas)
+  const grouped = new Map();
+  filtered.forEach(tx => {
+    const key = extractTxDateISO(tx.tanggal);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(tx);
+  });
+
+  const sortedDateKeys = Array.from(grouped.keys()).sort((a, b) => {
+    if (a === 'unknown') return 1;
+    if (b === 'unknown') return -1;
+    return b.localeCompare(a);
+  });
+
+  container.innerHTML = sortedDateKeys.map(dateKey => {
+    const groupTxs = grouped.get(dateKey);
+    const groupValid = groupTxs.filter(t => !t.isVoid);
+    const groupVoidCount = groupTxs.length - groupValid.length;
+    const groupOmzet = groupValid.reduce((s, t) => s + t.totalBelanja, 0);
+    const isToday = dateKey === todayISO;
+
+    return `
+      <div class="space-y-2">
+        <div class="px-3 py-2 rounded-xl bg-[var(--content)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-[var(--foreground)]">📅 ${escapeHtml(formatHistoryDateHeader(dateKey))}</span>
+            ${isToday ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Hari Ini</span>` : ''}
+          </div>
+          <div class="flex items-center gap-2 text-[11px]">
+            <span class="text-[var(--muted-foreground)]">${groupValid.length} transaksi${groupVoidCount > 0 ? ` (${groupVoidCount} void)` : ''}</span>
+            <span class="font-black text-[var(--primary)]">${formatRp(groupOmzet)}</span>
+          </div>
+        </div>
+        <div class="space-y-2">
+          ${groupTxs.map(renderHistoryTxCard).join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 function reprintTransaction(idPenjual) {
@@ -6090,12 +6180,17 @@ function reprintTransactionKitchen(idPenjual) {
 }
 
 function exportHistoryCSV() {
-  if (transactions.length === 0) {
-    showToast('Belum ada data untuk diekspor', 'error');
+  const dateFilter = document.getElementById('historyDateFilter')?.value || '';
+  const targetTxs = dateFilter
+    ? transactions.filter(t => extractTxDateISO(t.tanggal) === dateFilter)
+    : transactions;
+
+  if (targetTxs.length === 0) {
+    showToast('Belum ada data untuk diekspor pada tanggal ini', 'error');
     return;
   }
   const headers = ['ID Penjual', 'Status', 'ID Shift', 'Tanggal', 'Subtotal', 'Diskon', 'Total Belanja', 'Metode', 'Nominal Bayar', 'Kembalian', 'Note', 'Alasan Void', 'Item'];
-  const rows = transactions.map(t => [
+  const rows = targetTxs.map(t => [
     t.idPenjual,
     t.isVoid ? 'VOID' : 'SAH',
     t.shiftId || '-',
@@ -6113,7 +6208,8 @@ function exportHistoryCSV() {
   const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
   const link = document.createElement('a');
   link.setAttribute('href', encodeURI(csvContent));
-  link.setAttribute('download', `Laporan_Penjualan_KASIFY_${new Date().toISOString().slice(0,10)}.csv`);
+  const dateSuffix = dateFilter || 'Semua_Tanggal';
+  link.setAttribute('download', `Laporan_Penjualan_KASIFY_${dateSuffix}.csv`);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
